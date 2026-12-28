@@ -52,15 +52,16 @@ Turn off the call app's own background effect, or the two will fight.
 
 ## Performance
 
-Measured on a Core i3-1215U laptop with integrated graphics, at 1280x720, while other programs were busy:
+Measured on a Core i3-1215U laptop with integrated graphics, at 1280x720:
 
 | | |
 | --- | --- |
-| Background and picture clean-up | about 26 ms a frame (30 frames a second allows 33 ms) |
-| Background only | about 13 ms a frame |
-| Waiting, with no call | 0% processor, webcam off, about 55 MB of memory in use (266 MB reserved) |
+| New background and picture clean-up | about 21 ms a frame (30 frames a second allows 33 ms) |
+| New background only | about 8 ms a frame |
+| Live in Chrome, blur and clean-up on | about 5% of the processor, 127 MB of memory, at 19 frames a second in a dark room |
+| Waiting, with no call | 0% of the processor, webcam off, 55 to 120 MB of memory |
 
-During a call, all of ClearCam's work adds up to a little over one processor core. If video is not smooth, or on a slower PC, turn off *Improve picture quality* first.
+Many webcams slow down to about 15 frames a second in a dark room. If video looks choppy, turn on a light first. On a slower PC, turn off *Improve picture quality*.
 
 ## How it works
 

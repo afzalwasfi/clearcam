@@ -24,15 +24,61 @@ FAILED = "Something went wrong. Details are in clearcam.log"
 
 def open_webcam(index: int) -> cv2.VideoCapture | None:
     """Open the real webcam at 720p, 30 frames a second."""
-    # Media Foundation does not list DirectShow cameras, so we never pick our own.
     # Asking for everything at once sets the webcam up once instead of three times.
-    wanted = [cv2.CAP_PROP_FRAME_WIDTH, SIZE[0], cv2.CAP_PROP_FRAME_HEIGHT, SIZE[1], cv2.CAP_PROP_FPS, 30]
-    for options in (wanted, []):
-        capture = cv2.VideoCapture(index, cv2.CAP_MSMF, options)
-        if capture.isOpened():
-            return capture
-        capture.release()
+    # MJPG matters: uncompressed 720p is often limited to 10 frames a second.
+    wanted = [cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"), cv2.CAP_PROP_FRAME_WIDTH, SIZE[0],
+              cv2.CAP_PROP_FRAME_HEIGHT, SIZE[1], cv2.CAP_PROP_FPS, 30]
+    # Each method fails on some PCs, so try both.
+    for method in (cv2.CAP_DSHOW, cv2.CAP_MSMF):
+        for options in (wanted, []):
+            capture = cv2.VideoCapture(index, method, options)
+            if capture.isOpened():
+                return capture
+            capture.release()
+    log.warning("Webcam %d could not be opened", index)
     return None
+
+
+class _Reader(threading.Thread):
+    """Reads the webcam beside the picture work, keeping only the newest frame.
+
+    Doing both in turn takes just over a thirtieth of a second on small laptops,
+    which would lose every second frame.
+    """
+
+    def __init__(self, capture) -> None:
+        super().__init__(name="webcam", daemon=True)
+        self._capture = capture
+        self._ready = threading.Condition()
+        self._frame = None
+        self._ending = False
+        self.failed = False
+        self.start()
+
+    def run(self) -> None:
+        misses = 0
+        while not self._ending and misses < 15:
+            ok, frame = self._capture.read()
+            if ok:
+                misses = 0
+                with self._ready:
+                    self._frame = frame
+                    self._ready.notify()
+            else:
+                misses += 1
+                time.sleep(0.03)
+        self.failed = not self._ending
+
+    def next(self) -> np.ndarray | None:
+        """The newest unseen frame, or None if none comes soon."""
+        with self._ready:
+            self._ready.wait_for(lambda: self._frame is not None, 0.1)
+            frame, self._frame = self._frame, None
+            return frame
+
+    def close(self) -> None:
+        self._ending = True
+        self.join(3)
 
 
 class CameraWorker(threading.Thread):
@@ -128,24 +174,23 @@ class CameraWorker(threading.Thread):
         self._set_status(READY)
 
     def _stream(self, capture, engine, index: int) -> None:
-        misses = 0
         # Opening the webcam can outlast IDLE_AFTER, so allow time to ask again.
         self._mark_wanted()
-        while self._needed() and index == self.index:
-            ok, frame = capture.read()
-            if not ok:
-                misses += 1
-                if misses >= 15:
-                    self._set_status(BUSY)
-                    self._hold(RETRY_AFTER)
-                    return
-                self._stop_event.wait(0.03)
-                continue
-            misses = 0
-            picture = engine.process(frame)
-            self._output.send(picture)
-            self._poll_output()
-            if self._preview.is_set():
-                self.latest = picture.copy()
-            live = time.monotonic() - self._last_wanted < IDLE_AFTER
-            self._set_status(LIVE if live else PREVIEWING)
+        reader = _Reader(capture)
+        try:
+            while self._needed() and index == self.index and not reader.failed:
+                frame = reader.next()
+                self._poll_output()
+                if frame is None:
+                    continue
+                picture = engine.process(frame)
+                self._output.send(picture)
+                if self._preview.is_set():
+                    self.latest = picture.copy()
+                live = time.monotonic() - self._last_wanted < IDLE_AFTER
+                self._set_status(LIVE if live else PREVIEWING)
+        finally:
+            reader.close()
+        if reader.failed:
+            self._set_status(BUSY)
+            self._hold(RETRY_AFTER)

@@ -5,6 +5,7 @@ of the frame. Full-size work uses 8-bit OpenCV operations on short strips that f
 in the processor's cache, which is several times faster than whole-frame passes.
 """
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,6 +19,8 @@ _NEW_SHARE = 0.25  # share of the new frame where nothing moves; lower would lea
 _STRIP = 48  # rows handled at a time; must be even
 _PAD = 2  # extra pixels around a strip, needed by the sharpening blur
 _STILL_MASK_EVERY = 3  # frames between looks for the person while nothing moves
+_BUSY_MS = 27.0  # slower than this and the person is looked for in every second frame
+_TONE_EVERY = 3  # exposure changes slowly, so it needs measuring only now and then
 _OFF_MASK_EVERY = 15  # in "off" mode the mask only guides exposure, so it can be old
 
 
@@ -319,6 +322,7 @@ class Engine:
         self._toned = np.empty((2, padded * 3), np.uint8)
         self._person = np.empty((2, padded * 4), np.uint8)
         self._weights = np.empty((2, 2, _STRIP + 4, size[0] + 4), np.float32)
+        self._pace = 0.0  # recent milliseconds per frame
         self._clear()
 
     def set_background(self, image: np.ndarray | None) -> None:
@@ -336,6 +340,7 @@ class Engine:
         self._tone.clear()
         self._masker.clear()
         self._mask, self._mask_age, self._seen = None, 0, None
+        self._count = 0
 
     def _moved(self, small: np.ndarray) -> bool:
         """Has anything moved since the mask was last worked out?"""
@@ -348,6 +353,13 @@ class Engine:
 
     def process(self, frame_bgr: np.ndarray) -> np.ndarray:
         """Return the finished RGBA frame. It is overwritten three calls later."""
+        started = time.perf_counter()
+        try:
+            return self._process(frame_bgr)
+        finally:
+            self._pace += 0.05 * ((time.perf_counter() - started) * 1000 - self._pace)
+
+    def _process(self, frame_bgr: np.ndarray) -> np.ndarray:
         mode, enhance, background = self.mode, self.enhance, self._background
         if self._reset_wanted:
             self._reset_wanted = False
@@ -371,14 +383,17 @@ class Engine:
         if mode == "off":
             due = self._mask_age >= _OFF_MASK_EVERY
         else:
-            due = self._moved(small) or self._mask_age >= _STILL_MASK_EVERY
+            rest = self._pace > _BUSY_MS and self._mask_age < 2
+            due = not rest and (self._moved(small) or self._mask_age >= _STILL_MASK_EVERY)
         if due or self._mask is None:
             bright = cv2.LUT(small, self._tone.table) if enhance else small
             self._mask, self._mask_age = self._masker.find(bright), 0
 
         noise = 0.0
         if enhance:
-            self._tone.update(small, self._mask)
+            if self._count < 10 or self._count % _TONE_EVERY == 0:
+                self._tone.update(small, self._mask)
+            self._count += 1
             noise = self._denoise.noise * self._tone.lift
         if mode == "off":
             self._finish(frame, slice(0, self.size[0]), noise, None, None, out)
