@@ -3,6 +3,7 @@
 import ctypes
 import logging
 import os
+import subprocess
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
@@ -34,8 +35,6 @@ class App:
     """Ties the settings, the camera worker and the tray menu together."""
 
     def __init__(self) -> None:
-        import subprocess
-
         from . import backgrounds, config
         from .camera import CameraWorker
 
@@ -181,6 +180,11 @@ def main(arguments: list[str]) -> int:
 
     if driver.INSTALL_FLAG in arguments:
         driver.install(ROOT / "driver")
+        return 0
+    if "--start-with-windows" in arguments:  # used by the installer
+        from . import config
+
+        config.set_autostart(True, subprocess.list2cmdline(own_command("--background")))
         return 0
     if "--self-test" in arguments:
         return self_test()

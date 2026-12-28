@@ -1,13 +1,9 @@
 """The background worker: webcam in, finished picture out, only while needed."""
 
 import logging
-import os
 import threading
 import time
 from collections.abc import Callable
-
-# Without this, opening a webcam through Media Foundation can take many seconds.
-os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
 
 import cv2
 import numpy as np
@@ -29,14 +25,14 @@ FAILED = "Something went wrong. Details are in clearcam.log"
 def open_webcam(index: int) -> cv2.VideoCapture | None:
     """Open the real webcam at 720p, 30 frames a second."""
     # Media Foundation does not list DirectShow cameras, so we never pick our own.
-    capture = cv2.VideoCapture(index, cv2.CAP_MSMF)
-    if not capture.isOpened():
+    # Asking for everything at once sets the webcam up once instead of three times.
+    wanted = [cv2.CAP_PROP_FRAME_WIDTH, SIZE[0], cv2.CAP_PROP_FRAME_HEIGHT, SIZE[1], cv2.CAP_PROP_FPS, 30]
+    for options in (wanted, []):
+        capture = cv2.VideoCapture(index, cv2.CAP_MSMF, options)
+        if capture.isOpened():
+            return capture
         capture.release()
-        return None
-    capture.set(cv2.CAP_PROP_FRAME_WIDTH, SIZE[0])
-    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, SIZE[1])
-    capture.set(cv2.CAP_PROP_FPS, 30)
-    return capture
+    return None
 
 
 class CameraWorker(threading.Thread):

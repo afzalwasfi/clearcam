@@ -16,12 +16,15 @@ ClearCam runs quietly near the clock and adds a camera called **ClearCam** to Wi
 
 You need 64-bit Windows 10 or 11.
 
-1. Download `ClearCam-windows.zip` from [Releases](../../releases/latest) and unzip it somewhere permanent, such as your Documents folder.
-2. Run `ClearCam.exe`. The app is not code-signed, so Windows may warn you: choose **More info**, then **Run anyway**.
-3. Say **Yes** when ClearCam offers to add its camera, and allow the Windows permission prompt. This happens once.
-4. Restart Zoom or your browser, then choose **ClearCam** as the camera.
+1. Download and run **[ClearCam-Setup.exe](../../releases/latest/download/ClearCam-Setup.exe)**. It is not code-signed, so Windows may warn you: choose **More info**, then **Run anyway**.
+2. Allow the Windows permission prompt. Setup installs the app and adds the camera.
+3. Restart Zoom or your browser, then choose **ClearCam** as the camera.
    - **Zoom:** the arrow beside Start Video
    - **Google Meet:** Settings, then Video
+
+Keep ClearCam running during calls. If it is closed, the camera shows a test pattern that mentions Unity.
+
+Prefer not to install? Use `ClearCam-windows.zip` from [Releases](../../releases/latest): unzip it, run `ClearCam.exe`, and say **Yes** when it offers to add the camera.
 
 ## Use
 
@@ -39,12 +42,13 @@ Turn off the call app's own background effect, or the two will fight.
 
 ## If something is wrong
 
+- **You see a coloured pattern about Unity:** ClearCam is not running. Start it from the Start menu.
 - **ClearCam is not in the list:** fully close and reopen the call app. The built-in Windows Camera app does not show this type of camera.
 - **"Can't reach your webcam":** another app is using it. Make sure the call app is set to ClearCam, not to your real webcam.
 - **The wrong webcam is used:** quit ClearCam, change `camera_index` in `%LOCALAPPDATA%\ClearCam\config.json` to 1 or 2, and start it again.
 - **You also use Unity Capture:** ClearCam uses the same driver, so its camera replaces that one.
 
-**To uninstall,** choose *Remove camera from Windows*, turn off *Start with Windows*, quit, then delete the ClearCam folder and `%LOCALAPPDATA%\ClearCam`.
+**To uninstall,** use *Apps* in Windows Settings; this removes the camera too. Your settings and added pictures stay in `%LOCALAPPDATA%\ClearCam` until you delete that folder. For the zip version, first choose *Remove camera from Windows*, turn off *Start with Windows* and quit, then delete the folder.
 
 ## Performance
 
@@ -54,9 +58,9 @@ Measured on a Core i3-1215U laptop with integrated graphics, at 1280x720, while 
 | --- | --- |
 | Background and picture clean-up | about 26 ms a frame (30 frames a second allows 33 ms) |
 | Background only | about 13 ms a frame |
-| Waiting, with no call | 0% processor, about 55 MB of memory, webcam off |
+| Waiting, with no call | 0% processor, webcam off, about 55 MB of memory in use (266 MB reserved) |
 
-On a slower PC, turn off *Improve picture quality* first.
+During a call, all of ClearCam's work adds up to a little over one processor core. If video is not smooth, or on a slower PC, turn off *Improve picture quality* first.
 
 ## How it works
 
@@ -70,7 +74,7 @@ On a slower PC, turn off *Improve picture quality* first.
 | `clearcam/driver.py` | Adds and removes the camera |
 | `clearcam/tray.py` | Tray icon, menu and preview |
 
-To build it, install Python 3.15 and run `.\build.cmd`. To run it from source, use `run.pyw` after `pip install -r requirements.txt`.
+To build it, install Python 3.15 and [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run `.\build.cmd`. To run it from source, use `run.pyw` after `pip install -r requirements.txt`.
 
 ```
 python -m unittest discover -s tests -t .

@@ -43,7 +43,7 @@ class FakeDriver:
         self.k.WaitForSingleObject(self.mutex, -1)
         width, height = self.header[1], self.header[2]
         pixels = np.ctypeslib.as_array((ctypes.c_uint8 * (width * height * 4)).from_address(self.view + 32))
-        frame = pixels.reshape(height, width, 4).copy()
+        frame = pixels.reshape(height, width, 4)[::-1].copy()  # a bottom-up bitmap, as Windows shows it
         self.k.ReleaseMutex(self.mutex)
         return frame
 
@@ -129,6 +129,18 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.worker.status == camera.BUSY))
         self.opener = FakeWebcam
         self.assertTrue(wait_for(lambda: self.worker.status == camera.PREVIEWING or self.worker.status == camera.LIVE))
+
+
+class SenderTest(unittest.TestCase):
+    def test_picture_arrives_the_right_way_up_with_the_right_colours(self):
+        app = FakeDriver()
+        self.addCleanup(app.close)
+        sender = vcam.VirtualCamera()
+        self.addCleanup(sender.close)
+        self.assertTrue(sender.connect())
+        picture = np.random.default_rng(1).integers(0, 255, (720, 1280, 4), np.uint8)
+        sender.send(picture)
+        np.testing.assert_array_equal(app.receive(), picture)
 
 
 class DriverFilesTest(unittest.TestCase):

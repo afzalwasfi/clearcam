@@ -8,6 +8,7 @@ so waiting on that event tells us whether anyone is watching, at no CPU cost.
 import ctypes
 from ctypes import wintypes
 
+import cv2
 import numpy as np
 
 # int32: max_size, width, height, stride, format, resize, mirror, timeout
@@ -71,7 +72,9 @@ class VirtualCamera:
             if header[0] < frame.nbytes:
                 raise ValueError("frame is larger than the driver's buffer")
             header[1:8] = (width, height, width, 0, 1, 0, 1000)  # stride in pixels; resize on
-            ctypes.memmove(self._view + _HEADER_BYTES, frame.ctypes.data, frame.nbytes)
+            pixels = (ctypes.c_uint8 * frame.nbytes).from_address(self._view + _HEADER_BYTES)
+            # The driver passes rows on as a Windows bitmap, which starts at the bottom.
+            cv2.flip(frame, 0, np.frombuffer(pixels, np.uint8).reshape(frame.shape))
         finally:
             _release_mutex(self._mutex)
         _set_event(self._sent)
